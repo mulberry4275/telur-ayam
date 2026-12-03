@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT Kandang Ayam (Petelur) Monitoring</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+header {
+    background: #123b59;
+    color: white;
+    padding: 18px 5%;
+}
+
+.header-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+header h1 {
+    font-size: 20px;
+    margin-bottom: 5px;
+}
+
+header p {
+    font-size: 12px;
+    color: #cbd5e1;
+}
+
+.connection {
+    background: #64748b;
+    padding: 8px 13px;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+main {
+    max-width: 1100px;
+    margin: 25px auto;
+    padding: 0 18px;
+}
+
+.section-title {
+    font-size: 16px;
+    margin-bottom: 14px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.card {
+    background: white;
+    padding: 18px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+}
+
+.card-icon {
+    font-size: 22px;
+    margin-bottom: 10px;
+}
+
+.card-label {
+    color: #64748b;
+    font-size: 12px;
+    margin-bottom: 10px;
+}
+
+.card-value {
+    font-size: 27px;
+    font-weight: bold;
+    color: #123b59;
+    overflow-wrap: anywhere;
+}
+
+.card-unit {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.status-card,
+.info-card {
+    background: white;
+    padding: 18px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 20px;
+}
+
+.status-value {
+    font-size: 19px;
+    font-weight: bold;
+    margin-top: 8px;
+}
+
+.status-safe {
+    color: #16a34a;
+}
+
+.status-warning {
+    color: #d97706;
+}
+
+.status-danger {
+    color: #dc2626;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 12px;
+}
+
+.info-row:last-child {
+    border-bottom: none;
+}
+
+.info-row span {
+    color: #64748b;
+}
+
+.info-row strong {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+pre {
+    background: #0f172a;
+    color: #86efac;
+    padding: 15px;
+    border-radius: 7px;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-top: 12px;
+    min-height: 60px;
+}
+
+footer {
+    background: #123b59;
+    color: white;
+    text-align: center;
+    padding: 17px;
+    font-size: 11px;
+}
+
+@media (max-width: 800px) {
+    .cards {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    header h1 {
+        font-size: 17px;
+    }
+
+    main {
+        padding: 0 12px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    .card-value {
+        font-size: 23px;
+    }
+
+    .info-row {
+        font-size: 11px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="header-content">
+        <div>
+            <h1>🐔 IoT Kandang Ayam Petelur</h1>
+            <p>ESP32 | MQTT | JSON | HiveMQ</p>
+        </div>
+        <div id="mqttStatus" class="connection">
+            Connecting...
+        </div>
+    </div>
+</header>
+
+<main>
+    <h2 class="section-title">Monitoring Sensor</h2>
+    <section class="cards">
+        <div class="card">
+            <div class="card-icon">🌡️</div>
+            <div class="card-label">Temperature</div>
+            <div class="card-value">
+                <span id="temperature">--</span>
+                <span class="card-unit">°C</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-icon">💧</div>
+            <div class="card-label">Humidity</div>
+            <div class="card-value">
+                <span id="humidity">--</span>
+                <span class="card-unit">%</span>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-icon">🌫️</div>
+            <div class="card-label">Gas MQ-2</div>
+            <div class="card-value" id="gas">--</div>
+            <div class="card-unit">Analog Value</div>
+        </div>
+        <div class="card">
+            <div class="card-icon">📡</div>
+            <div class="card-label">MQTT Messages</div>
+            <div class="card-value" id="messageCount">0</div>
+            <div class="card-unit">Received</div>
+        </div>
+    </section>
+
+    <section class="status-card">
+        <h2 class="section-title">
+            Status Kualitas Udara
+        </h2>
+        <div id="airStatus" class="status-value">
+            Menunggu Data...
+        </div>
+        <p style="font-size:12px;color:#64748b;margin-top:8px">
+            Berdasarkan pembacaan sensor MQ-2
+        </p>
+    </section>
+
+    <section class="info-card">
+        <h2 class="section-title">
+            Informasi MQTT
+        </h2>
+        <div class="info-row">
+            <span>Broker</span>
+            <strong>broker.hivemq.com</strong>
+        </div>
+        <div class="info-row">
+            <span>Protocol</span>
+            <strong>MQTT WebSocket Secure</strong>
+        </div>
+        <div class="info-row">
+            <span>Topic</span>
+            <strong>selogiri/kandang1/data</strong>
+        </div>
+        <div class="info-row">
+            <span>Last Update</span>
+            <strong id="lastUpdate">Belum ada data</strong>
+        </div>
+        <div class="info-row">
+            <span>Connection</span>
+            <strong id="connectionInfo">Connecting...</strong>
+        </div>
+    </section>
+
+    <section class="info-card">
+        <h2 class="section-title">
+            JSON Payload
+        </h2>
+        <p style="font-size:12px;color:#64748b">
+            Data yang diterima dari ESP32 melalui MQTT.
+        </p>
+        <pre id="jsonData">Menunggu data JSON...</pre>
+    </section>
+</main>
+<footer>
+    IoT Monitoring Kandang Ayam Petelur
+    <br><br>
+    ESP32 + MQ-2 + DHT22 + MQTT JSON
+</footer>
+<script>
+
+const MQTT_BROKER =
+    "wss://broker.hivemq.com:8884/mqtt";
+const MQTT_TOPIC =
+    "selogiri/kandang1/data";
+const mqttStatus =
+    document.getElementById("mqttStatus");
+const connectionInfo =
+    document.getElementById("connectionInfo");
+let messageCount = 0;
+
+const client = mqtt.connect(MQTT_BROKER, {
+    clientId: "DashboardKandang_" +
+        Math.random().toString(16).substring(2, 10),
+    clean: true,
+    connectTimeout: 15000,
+    reconnectPeriod: 5000
+});
+
+function setConnection(status, color) {
+    mqttStatus.innerText = status;
+    mqttStatus.style.background = color;
+    connectionInfo.innerText = status;
+}
+
+client.on("connect", function () {
+    console.log("MQTT Connected!");
+    setConnection("● Connected", "#16a34a");
+    client.subscribe(MQTT_TOPIC, function (err) {
+        if (err) {
+            console.error("Subscribe Error:", err);
+        } else {
+            console.log("Subscribe berhasil:", MQTT_TOPIC);
+        }
+    });
+});
+client.on("reconnect", function () {
+    setConnection("Reconnecting...", "#d97706");
+});
+client.on("offline", function () {
+    setConnection("Offline", "#dc2626");
+});
+client.on("close", function () 
+    console.log("MQTT Connection Closed")
+});
+
+client.on("error", function (error) {
+    console.error("MQTT Error:", error);
+    connectionInfo.innerText = "Connection Error";
+});
+
+function updateAirStatus(status) {
+    const element =
+        document.getElementById("airStatus");
+    element.innerText = status;
+    element.className = "status-value";
+    if (status === "UDARA BERSIH") {
+        element.classList.add("status-safe");
+    }
+    else if (status === "GAS TERDETEKSI") {
+        element.classList.add("status-warning");
+    }
+    else if (status === "BAHAYA GAS/ASAP") {
+        element.classList.add("status-danger");
+    }
+    else {
+        element.style.color = "#64748b";
+    }
+}
+
+client.on("message", function (topic, payload) {
+    console.log("Topic:", topic);
+    const rawData = payload.toString();
+    console.log("Raw JSON:", rawData);
+    try {
+        const data = JSON.parse(rawData);
+        if (
+            !Number.isFinite(data.gas) ||
+            !Number.isFinite(data.temperature) ||
+            !Number.isFinite(data.humidity) ||
+            typeof data.status_gas !== "string"
+        ) {
+            throw new Error("Format JSON tidak sesuai!");
+        }
+        document.getElementById("temperature")
+            .innerText = data.temperature.toFixed(1);
+        document.getElementById("humidity")
+            .innerText = data.humidity.toFixed(1);
+        document.getElementById("gas")
+            .innerText = data.gas;
+        updateAirStatus(data.status_gas);
+        messageCount++;
+        document.getElementById("messageCount")
+            .innerText = messageCount;
+        document.getElementById("lastUpdate")
+            .innerText = new Date().toLocaleString("id-ID");
+        document.getElementById("jsonData")
+            .innerText = JSON.stringify(data, null, 4);
+        console.log("Data berhasil ditampilkan:", data);
+    }
+    catch (error) {
+        console.error("JSON Error:", error);
+    }
+});
+console.log("MQTT Dashboard Initialized");
+</script>
+</body>
+</html>
